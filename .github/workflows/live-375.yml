@@ -92,7 +92,8 @@ jobs:
       SERVE_KIND: ${{ inputs.serve_kind }}
       PORT: ${{ inputs.port }}
       SERVE_DIR: ${{ inputs.serve_dir }}
-      DOCKER_CONTEXT: ${{ inputs.docker_context }}
+      # Not DOCKER_CONTEXT: the docker CLI reads that as a context name.
+      BUILD_CONTEXT: ${{ inputs.docker_context }}
       BASE_URL: ${{ inputs.base_url }}
       CHECK_PATHS: ${{ inputs.paths }}
       MIN_TEXT_LEN: ${{ inputs.min_text_len }}
@@ -137,7 +138,7 @@ jobs:
       - name: Build the image
         if: inputs.serve_kind == 'docker'
         run: |
-          docker build -t live375-app "$DOCKER_CONTEXT" || { echo "::warning::docker build failed; retrying once"; sleep 10; docker build -t live375-app "$DOCKER_CONTEXT"; }
+          docker build -t live375-app "$BUILD_CONTEXT" || { echo "::warning::docker build failed; retrying once"; sleep 10; docker build -t live375-app "$BUILD_CONTEXT"; }
 
       - name: Start the server and wait for the port (one retry on infra error)
         if: inputs.serve_kind != 'url'
