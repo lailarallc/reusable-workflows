@@ -47,3 +47,42 @@ deploys `web/build/*` at the root — no `deploy_subdir` needed.
 
 Remaining Cloudflare Pages deployers in the fleet are next-touch conversions
 (convert opportunistically when a repo is otherwise being edited).
+
+## `live-375.yml`: fleet layout check (pilot, not required)
+
+Runs the livecheck assertions (HTTP 200, `scrollWidth <= innerWidth`, no em or
+en dash in visible text, title or meta description, visible text longer than
+`min_text_len`) at 1440, 1280 and 375 px. Any FAIL fails the job and uploads
+screenshots as the `live375-shots` artifact. Infrastructure steps get one
+retry; an assertion FAIL never does.
+
+- `serve_kind: static` runs `build_cmd`, serves `serve_dir` on localhost.
+- `serve_kind: docker` builds the repo's Dockerfile and runs it on `port`.
+- `serve_kind: url` checks `base_url` (the live site). With
+  `wait_for_workflow: <deploy file>` it waits for that workflow's run on the
+  same commit first.
+
+Caller shape (the job id/name `live-375` makes the context `live-375 / check`):
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live-375:
+    name: live-375
+    uses: lailarallc/reusable-workflows/.github/workflows/live-375.yml@<full commit SHA>
+    with:
+      serve_kind: ${{ github.event_name == 'push' && 'url' || 'static' }}
+      build_cmd: npm ci && npm run build
+      serve_dir: build
+      base_url: https://example.lailarallc.com
+      wait_for_workflow: deploy.yml
+```
+
+Pin by full commit SHA. The check script is inline in the workflow, so the
+pin covers it. `v1` stays on the `pages-deploy.yml` contract and is not moved.

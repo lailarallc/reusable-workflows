@@ -1,0 +1,295 @@
+name: Reusable · live 375 check
+
+# Fleet layout check (round 9 pilot). Runs the livecheck assertions at 1440,
+# 1280 and 375 px against either:
+#   - the PR's own build, served on localhost inside this job
+#     (serve_kind: static or docker), or
+#   - the real live URL (serve_kind: url), used on push to main as the
+#     post-merge backstop.
+#
+# PASS per page and width: HTTP 200, document scrollWidth <= innerWidth, no em
+# or en dash in visible text, <title> or meta description, and visible text
+# longer than min_text_len. Any FAIL fails the job and uploads screenshots.
+#
+# Retry policy: infrastructure steps (Playwright install, server start, browser
+# launch) get exactly one retry. An assertion FAIL is never retried.
+#
+# The check script is inline below (not a separate file) so that a caller's
+# full-SHA pin on this workflow pins the check logic too. Keep its PASS/FAIL
+# logic identical to the scratchpad livecheck.js it was ported from.
+#
+# Callers: one job named `live-375` that `uses:` this file, so the check
+# context reads `live-375 / check` in every repo. Pin by full commit SHA.
+
+on:
+  workflow_call:
+    inputs:
+      serve_kind:
+        description: "static (serve a built dir), docker (docker build + run), or url (check a live URL)."
+        required: true
+        type: string
+      build_cmd:
+        description: "Shell command run from the repo root before serving (static mode). Empty = no build."
+        required: false
+        type: string
+        default: ""
+      serve_dir:
+        description: "static mode: directory to serve, relative to the repo root."
+        required: false
+        type: string
+        default: ""
+      port:
+        description: "static/docker mode: port to serve on (docker: the container port, mapped 1:1)."
+        required: false
+        type: number
+        default: 8080
+      docker_context:
+        description: "docker mode: build context relative to the repo root."
+        required: false
+        type: string
+        default: "."
+      base_url:
+        description: "url mode: live origin, e.g. https://example.lailarallc.com (no trailing slash)."
+        required: false
+        type: string
+        default: ""
+      paths:
+        description: "Space-separated paths to check, e.g. '/ /about'."
+        required: false
+        type: string
+        default: "/"
+      min_text_len:
+        description: "Visible text must be longer than this many characters."
+        required: false
+        type: number
+        default: 50
+      node_version:
+        description: "Node major for the build and for Playwright."
+        required: false
+        type: string
+        default: "22"
+      playwright_version:
+        description: "Playwright npm version installed for the check."
+        required: false
+        type: string
+        default: "1.61.0"
+      wait_for_workflow:
+        description: "url mode: deploy workflow file (e.g. deploy.yml). Wait for its run on this commit to finish before checking. Empty = no wait."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SERVE_KIND: ${{ inputs.serve_kind }}
+      PORT: ${{ inputs.port }}
+      SERVE_DIR: ${{ inputs.serve_dir }}
+      # Not DOCKER_CONTEXT: the docker CLI reads that as a context name.
+      BUILD_CONTEXT: ${{ inputs.docker_context }}
+      BASE_URL: ${{ inputs.base_url }}
+      CHECK_PATHS: ${{ inputs.paths }}
+      MIN_TEXT_LEN: ${{ inputs.min_text_len }}
+      PW_VERSION: ${{ inputs.playwright_version }}
+      WAIT_WORKFLOW: ${{ inputs.wait_for_workflow }}
+    steps:
+      - name: Validate inputs
+        run: |
+          case "$SERVE_KIND" in
+            static) [ -n "$SERVE_DIR" ] || { echo "::error::static mode needs serve_dir"; exit 1; } ;;
+            docker) ;;
+            url) [ -n "$BASE_URL" ] || { echo "::error::url mode needs base_url"; exit 1; } ;;
+            *) echo "::error::serve_kind must be static, docker or url (got '$SERVE_KIND')"; exit 1 ;;
+          esac
+
+      - name: Check out the caller
+        if: inputs.serve_kind != 'url'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Install Playwright chromium (one retry on infra error)
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p live375 && cd live375
+          npm init -y >/dev/null
+          pw_install() {
+            npm install --no-audit --no-fund "playwright@$PW_VERSION" && npx playwright install --with-deps chromium
+          }
+          pw_install || { echo "::warning::Playwright install failed; retrying once"; sleep 10; pw_install; }
+
+      - name: Build
+        if: inputs.serve_kind == 'static' && inputs.build_cmd != ''
+        env:
+          BUILD_CMD: ${{ inputs.build_cmd }}
+        run: bash -euo pipefail -c "$BUILD_CMD"
+
+      - name: Build the image
+        if: inputs.serve_kind == 'docker'
+        run: |
+          docker build -t live375-app "$BUILD_CONTEXT" || { echo "::warning::docker build failed; retrying once"; sleep 10; docker build -t live375-app "$BUILD_CONTEXT"; }
+
+      - name: Start the server and wait for the port (one retry on infra error)
+        if: inputs.serve_kind != 'url'
+        run: |
+          start() {
+            if [ "$SERVE_KIND" = static ]; then
+              [ -f "$SERVE_DIR/index.html" ] || echo "::warning::$SERVE_DIR/index.html not found"
+              nohup python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SERVE_DIR" >"$RUNNER_TEMP/server.log" 2>&1 &
+              echo $! >"$RUNNER_TEMP/server.pid"
+            else
+              docker rm -f live375 >/dev/null 2>&1 || true
+              docker run -d --name live375 -p "127.0.0.1:$PORT:$PORT" live375-app
+            fi
+          }
+          stop() {
+            if [ "$SERVE_KIND" = static ]; then kill "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || true
+            else docker logs live375 2>&1 | tail -30; docker rm -f live375 >/dev/null 2>&1 || true; fi
+          }
+          wait_port() {
+            for i in $(seq 1 90); do
+              if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then echo "port $PORT up after ${i}s"; return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          start
+          if ! wait_port; then
+            echo "::warning::server did not answer on port $PORT within 90s; restarting once"
+            stop; start
+            wait_port || { stop; [ -f "$RUNNER_TEMP/server.log" ] && tail -30 "$RUNNER_TEMP/server.log"; echo "::error::server did not start"; exit 1; }
+          fi
+
+      - name: Wait for the deploy of this commit
+        if: inputs.serve_kind == 'url' && inputs.wait_for_workflow != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The deploy may be skipped by its own path filter; if no run for this
+          # commit appears within 3 minutes, check the live site as it is.
+          for i in $(seq 1 60); do
+            line=$(gh api "repos/$REPO/actions/workflows/$WAIT_WORKFLOW/runs?head_sha=$SHA&per_page=1" \
+                     --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"') \
+              || { echo "::warning::gh api call for $WAIT_WORKFLOW runs failed"; line=""; }
+            if [ -z "$line" ] || [ "$line" = "null null null" ]; then
+              if [ "$i" -ge 12 ]; then echo "no $WAIT_WORKFLOW run for $SHA after 3 min; checking live as is"; exit 0; fi
+            else
+              set -- $line
+              echo "deploy run $1: $2 $3"
+              if [ "$2" = completed ]; then
+                if [ "$3" != success ]; then echo "::error::deploy run $1 concluded $3"; exit 1; fi
+                echo "deploy finished; settling 20s"; sleep 20; exit 0
+              fi
+            fi
+            sleep 15
+          done
+          echo "::error::deploy run did not finish within 15 min"; exit 1
+
+      - name: Run the check
+        run: |
+          if [ "$SERVE_KIND" = url ]; then ORIGIN="$BASE_URL"; else ORIGIN="http://127.0.0.1:$PORT"; fi
+          URLS=""
+          for p in $CHECK_PATHS; do URLS="$URLS $ORIGIN$p"; done
+          export SHOT_DIR="$RUNNER_TEMP/live375-shots"
+          mkdir -p "$SHOT_DIR"
+          cat >"$RUNNER_TEMP/live375/live375.js" <<'JS'
+          // Ported from scratchpad ent/livecheck.js. PASS/FAIL logic unchanged;
+          // widths 1440/1280/375; threshold from MIN_TEXT_LEN (default 50);
+          // screenshots on FAIL; one browser-launch retry; exit 1 on any FAIL.
+          const { chromium } = require('playwright');
+          const path = require('path');
+
+          const DASH = /[\u2013\u2014]/g;
+          const MIN = Number(process.env.MIN_TEXT_LEN || 50);
+          const SHOTS = process.env.SHOT_DIR || 'live375-shots';
+
+          (async () => {
+            let browser;
+            try {
+              browser = await chromium.launch();
+            } catch (e) {
+              console.log('browser launch failed, retrying once: ' + String(e).slice(0, 200));
+              await new Promise((r) => setTimeout(r, 5000));
+              browser = await chromium.launch();
+            }
+            const urls = process.argv.slice(2);
+            let fails = 0;
+            for (const base of urls) {
+              for (const width of [1440, 1280, 375]) {
+                const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+                const page = await ctx.newPage();
+                const url = base + (base.includes('?') ? '&' : '?') + 'cb=' + Date.now();
+                let status = 'ERR', out = {};
+                try {
+                  const resp = await page.goto(url, { waitUntil: 'networkidle', timeout: 90000 });
+                  status = resp ? resp.status() : 'none';
+                  await page.waitForTimeout(2500);
+                  out = await page.evaluate(() => {
+                    const text = document.body ? document.body.innerText : '';
+                    const meta = document.querySelector('meta[name="description"]');
+                    return {
+                      sw: document.documentElement.scrollWidth,
+                      iw: window.innerWidth,
+                      title: document.title,
+                      meta: meta ? meta.content : '',
+                      textLen: text.length,
+                      text,
+                    };
+                  });
+                } catch (e) {
+                  out = { error: String(e).slice(0, 200) };
+                }
+                const hits = [];
+                for (const [where, s] of [['title', out.title || ''], ['meta', out.meta || ''], ['body', out.text || '']]) {
+                  let m;
+                  DASH.lastIndex = 0;
+                  while ((m = DASH.exec(s))) {
+                    hits.push(`${where}: ...${s.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, ' ')}...`);
+                  }
+                }
+                const ent = /&(mdash|ndash|#821[12]|#x201[34]);/i.test(out.text || '') ? ' LITERAL-ENTITY-TEXT' : '';
+                const ok = status === 200 && out.sw <= out.iw && hits.length === 0 && out.textLen > MIN;
+                console.log(`${ok ? 'PASS' : 'FAIL'} ${width}px ${base} status=${status} scrollWidth=${out.sw} innerWidth=${out.iw} textLen=${out.textLen} title="${out.title}" dashes=${hits.length}${ent}${out.error ? ' ERROR=' + out.error : ''}`);
+                for (const h of hits.slice(0, 15)) console.log('   ' + h);
+                if (!ok) {
+                  fails++;
+                  const name = `${width}px-${base.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_')}.png`;
+                  try { await page.screenshot({ path: path.join(SHOTS, name), fullPage: true }); } catch (e) { console.log('   screenshot failed: ' + String(e).slice(0, 120)); }
+                }
+                await ctx.close();
+              }
+            }
+            await browser.close();
+            console.log(fails ? `${fails} FAIL` : 'all PASS');
+            process.exit(fails ? 1 : 0);
+          })();
+          JS
+          cd "$RUNNER_TEMP/live375"
+          node live375.js $URLS
+
+      - name: Upload screenshots
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: live375-shots
+          path: ${{ runner.temp }}/live375-shots
+          if-no-files-found: ignore
+
+      - name: Stop the server
+        if: always() && inputs.serve_kind != 'url'
+        run: |
+          [ -f "$RUNNER_TEMP/server.pid" ] && kill "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || true
+          docker rm -f live375 >/dev/null 2>&1 || true
