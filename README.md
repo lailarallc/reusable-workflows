@@ -48,7 +48,7 @@ deploys `web/build/*` at the root — no `deploy_subdir` needed.
 Remaining Cloudflare Pages deployers in the fleet are next-touch conversions
 (convert opportunistically when a repo is otherwise being edited).
 
-## `live-375.yml` — fleet layout check (pilot, not required)
+## `live-375.yml`: fleet layout check (pilot, not required)
 
 Runs the livecheck assertions (HTTP 200, `scrollWidth <= innerWidth`, no em or
 en dash in visible text, title or meta description, visible text longer than

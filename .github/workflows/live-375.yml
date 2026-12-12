@@ -212,7 +212,7 @@ jobs:
           const { chromium } = require('playwright');
           const path = require('path');
 
-          const DASH = /[–—]/g;
+          const DASH = /[\u2013\u2014]/g;
           const MIN = Number(process.env.MIN_TEXT_LEN || 50);
           const SHOTS = process.env.SHOT_DIR || 'live375-shots';
 
