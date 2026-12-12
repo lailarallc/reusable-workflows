@@ -182,7 +182,8 @@ jobs:
           # commit appears within 3 minutes, check the live site as it is.
           for i in $(seq 1 60); do
             line=$(gh api "repos/$REPO/actions/workflows/$WAIT_WORKFLOW/runs?head_sha=$SHA&per_page=1" \
-                     --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"' 2>/dev/null || true)
+                     --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"') \
+              || { echo "::warning::gh api call for $WAIT_WORKFLOW runs failed"; line=""; }
             if [ -z "$line" ] || [ "$line" = "null null null" ]; then
               if [ "$i" -ge 12 ]; then echo "no $WAIT_WORKFLOW run for $SHA after 3 min; checking live as is"; exit 0; fi
             else
