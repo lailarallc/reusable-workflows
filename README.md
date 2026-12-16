@@ -6,7 +6,7 @@ Org-level reusable GitHub Actions workflows for the Lailara fleet.
 
 Owns the shared deploy tail only: credential check → create-project-if-missing
 → `wrangler pages deploy`. The org-level `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` secrets flow in via `secrets: inherit`. Callers keep
+`CLOUDFLARE_ACCOUNT_ID` secrets are passed in by name. Callers keep
 their own build / data-pipeline / gate steps.
 
 ### How to convert a repo
@@ -30,8 +30,15 @@ their own build / data-pipeline / gate steps.
      with:
        project_name: slotmath      # the Cloudflare Pages project name, explicit
        artifact_name: site
-     secrets: inherit
+     secrets:
+       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
    ```
+
+   Pass the two secrets by name rather than `secrets: inherit`: `inherit`
+   hands this workflow every secret the caller can see, and it needs only
+   these two. Both are org-level secrets on `lailarallc`; never add them as
+   repo secrets. Existing `secrets: inherit` callers still work.
 
 Always pin `@v1` — never `@main`. The `v1` tag is the versioned contract:
 editing this workflow and moving the tag is a deliberate, logged fleet event

@@ -9,7 +9,8 @@ name: Reusable · Cloudflare Pages deploy
 #   1. Build the site in its own job and upload the output directory with
 #      actions/upload-artifact under a known `artifact_name`.
 #   2. Call this workflow from a job with `needs: [<build-job>]`, passing
-#      `secrets: inherit` so the org-level CLOUDFLARE_* secrets flow through.
+#      the two org-level CLOUDFLARE_* secrets by name (see README).
+#      `secrets: inherit` also works but hands over every caller secret.
 #
 # Actions are pinned to a full commit SHA (tag in the trailing comment): this
 # job holds deploy credentials, and a mutable @vN could be moved onto different
@@ -62,18 +63,19 @@ jobs:
         # a bad token rather than a missing one; a pasted account ID with a
         # trailing newline stays non-empty but malformed (wrangler then errors
         # 7003). Catch both here. Neither value is echoed. If these are empty,
-        # the caller almost certainly forgot `secrets: inherit`.
+        # the caller did not pass them, or the repo is outside the lailarallc
+        # org (org secrets then resolve to empty).
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           missing=0
           if [ -z "$CF_API_TOKEN" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN is empty. Pass 'secrets: inherit' from the caller so the org secret flows through."
+            echo "::error::CLOUDFLARE_API_TOKEN is empty. Pass it from the caller (by name, or secrets: inherit); the repo must be in the lailarallc org."
             missing=1
           fi
           if [ -z "$CF_ACCOUNT_ID" ]; then
-            echo "::error::CLOUDFLARE_ACCOUNT_ID is empty. Pass 'secrets: inherit' from the caller."
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is empty. Pass it from the caller (by name, or secrets: inherit)."
             missing=1
           fi
           if [ "$missing" -ne 0 ]; then
