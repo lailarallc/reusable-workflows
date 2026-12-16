@@ -100,11 +100,19 @@ jobs:
           PROJECT_NAME: ${{ inputs.project_name }}
           PRODUCTION_BRANCH: ${{ inputs.production_branch }}
         run: |
-          if npx --yes "$WRANGLER" pages project list | grep -q "$PROJECT_NAME"; then
+          # Match the name as a whole table cell (" name "), not a substring,
+          # so "slotmath" is not taken as present when only "slotmath-old" is.
+          if npx --yes "$WRANGLER" pages project list | grep -Fq " $PROJECT_NAME "; then
             echo "Pages project '$PROJECT_NAME' already exists"
+          elif out=$(npx --yes "$WRANGLER" pages project create "$PROJECT_NAME" \
+                       --production-branch="$PRODUCTION_BRANCH" 2>&1); then
+            printf '%s\n' "$out"
+          elif printf '%s' "$out" | grep -qi "already exists"; then
+            # The list format did not match; the project is there. Go on.
+            echo "Pages project '$PROJECT_NAME' already exists (reported by create)"
           else
-            npx --yes "$WRANGLER" pages project create "$PROJECT_NAME" \
-              --production-branch="$PRODUCTION_BRANCH"
+            printf '%s\n' "$out"
+            exit 1
           fi
 
       - name: Deploy to Cloudflare Pages
