@@ -52,6 +52,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Validate inputs
+        # An empty project_name would match any padded cell in the project
+        # list, and wrangler_major is handed to npx as a package spec, so a
+        # value like "npm:other-pkg" would run another package with the token.
+        env:
+          PROJECT_NAME: ${{ inputs.project_name }}
+          WRANGLER_MAJOR: ${{ inputs.wrangler_major }}
+        run: |
+          if ! [[ "$PROJECT_NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::project_name must be lowercase letters, digits and dashes."
+            exit 1
+          fi
+          if ! [[ "$WRANGLER_MAJOR" =~ ^[0-9]+$ ]]; then
+            echo "::error::wrangler_major must be a bare major number such as 4."
+            exit 1
+          fi
+
       - name: Download the built site
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
