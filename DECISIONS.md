@@ -37,3 +37,12 @@ README now shows by-name passing; inherit still works, so no caller breaks.
 - live-375 title/meta check left unenforced: its header promises it, and also
   says keep logic identical to livecheck.js. Doctrine conflicts; owner rules.
 - No self-CI workflow added this pass.
+
+## 2026-12-17 — Caller re-pins regenerate generated docs in the same PR
+- **Why:** rebate-accrual-audit's README is built from its workflow and tested; a
+  pin-only PR broke main (see FAILURES 2026-12-17).
+- **Scope:** every caller re-pin of any workflow in this repo (pages-deploy.yml,
+  live-375.yml). Before opening each PR, check the caller for `scripts/build_readme.py`
+  (or any test that compares README to workflow); if present, run it and the caller's
+  tests in the same PR.
+- **Do not:** open a SHA-only re-pin PR in a caller without checking for a doc generator.

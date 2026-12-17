@@ -13,3 +13,11 @@ actionlint, shellcheck and zizmor are not installed on this machine, and the
 batch rules forbid installing them. Verification was PyYAML parse plus
 `bash -n` per run block plus targeted harnesses. A real actionlint pass is
 still owed.
+
+## 2026-12-17 — Re-pin turned a caller's main red: its README quotes the pin
+rebate-accrual-audit builds README.md from its workflow (`scripts/build_readme.py`)
+and test_readme checks the README matches. The SHA-only re-pin PR (#6) changed the
+`uses:` line but not the README, so main's tests failed and the deploy was skipped.
+Fixed by regenerating the README (PR #7). Of the remaining callers only
+rebate-payout-validator had a generator; its README was regenerated in the re-pin PR.
+Lesson: a "one-line" pin change is not one line in repos that render docs from config.

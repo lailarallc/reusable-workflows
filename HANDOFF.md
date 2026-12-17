@@ -41,3 +41,21 @@
 - Add self-CI: actionlint plus a committed fake-npx harness for the create step.
 - Refresh the README "Reference conversions" list.
 - Next review: 2027-01-13.
+
+## 2026-12-17
+
+**Started from:** PR #4 (pages-deploy create-step fix) open, owner approved merge + re-pin of the 9 callers.
+
+**Did:** Merged #4 as 3efbd38. Re-pinned all 9 pages-deploy callers to
+`@3efbd38f22f2b9f9c805786a644b8711502c8779` (one squash PR each):
+campaign-attribution-audit #8, utm-tracking-preflight #15, rebate-accrual-audit #6
+(+ README fix #7), rebate-tier-simulator #14, rebate-payout-validator #8 (README
+regenerated in the same PR), review-operation-proof #4, graded-answers-audit #5,
+slotmath-fair-share #10, cinderhaven-promo-incrementality #10. Every Deploy on main green.
+
+**State:** All 9 callers on 3efbd38; `v1` tag not moved. live-375.yml unchanged by #4,
+so its 4 callers (cost-of-saying-yes, slotmath-fair-share, item-setup-form-preflight,
+short-ship-cost) still pin 7adaf9b — correct, not stale.
+
+**Next:** Owner items 2–5 from the 2026-12-16 entry still open (protect `v1`, pin
+wrangler, live-375 title/meta ruling, by-name secrets on next touch). Then self-CI.
