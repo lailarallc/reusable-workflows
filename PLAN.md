@@ -26,7 +26,7 @@ token for nine caller repos.
 - [ ] Owner: push branch `claude/improve-2026-12-16`, merge, then decide on `v1` (see HANDOFF Needs you).
 
 **Out of scope (and why):**
-- Exact wrangler pin or lockfile: changes the `wrangler_major` input contract; owner call, folded into the v1/v2 decision.
+- ~~Exact wrangler pin~~ done 2026-12-20 on the owner's list (OPEN-ITEMS #54): `wrangler_version` replaces `wrangler_major`. No caller passed `wrangler_major`.
 - Moving `v1` or SHA-pinning callers: tag moves and caller edits are owner-class fleet events.
 - live-375 title/meta check: header and README promise it, code does not enforce it, and the header also says keep logic identical to livecheck.js. Doctrine conflicts with itself; owner call.
 - Self-CI for this repo (actionlint, committed create-step harness): new workflow plus a downloaded linter binary; next pass.

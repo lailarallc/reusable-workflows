@@ -14,7 +14,9 @@ name: Reusable · Cloudflare Pages deploy
 #
 # Actions are pinned to a full commit SHA (tag in the trailing comment): this
 # job holds deploy credentials, and a mutable @vN could be moved onto different
-# code. Bump the SHA and the comment together. npx pins wrangler by npm major.
+# code. Bump the SHA and the comment together. npx runs one exact wrangler
+# version (wrangler_version), so a new wrangler release never reaches a deploy
+# until this default is bumped on purpose.
 
 on:
   workflow_call:
@@ -32,11 +34,11 @@ on:
         required: false
         type: string
         default: "main"
-      wrangler_major:
-        description: "wrangler npm major to pin via npx."
+      wrangler_version:
+        description: "Exact wrangler version for npx, such as 4.176.0."
         required: false
         type: string
-        default: "4"
+        default: "4.176.0"
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -54,18 +56,18 @@ jobs:
     steps:
       - name: Validate inputs
         # An empty project_name would match any padded cell in the project
-        # list, and wrangler_major is handed to npx as a package spec, so a
+        # list, and wrangler_version is handed to npx as a package spec, so a
         # value like "npm:other-pkg" would run another package with the token.
         env:
           PROJECT_NAME: ${{ inputs.project_name }}
-          WRANGLER_MAJOR: ${{ inputs.wrangler_major }}
+          WRANGLER_VERSION: ${{ inputs.wrangler_version }}
         run: |
           if ! [[ "$PROJECT_NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
             echo "::error::project_name must be lowercase letters, digits and dashes."
             exit 1
           fi
-          if ! [[ "$WRANGLER_MAJOR" =~ ^[0-9]+$ ]]; then
-            echo "::error::wrangler_major must be a bare major number such as 4."
+          if ! [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::wrangler_version must be an exact version such as 4.176.0."
             exit 1
           fi
 
@@ -115,7 +117,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER: wrangler@${{ inputs.wrangler_major }}
+          WRANGLER: wrangler@${{ inputs.wrangler_version }}
           PROJECT_NAME: ${{ inputs.project_name }}
           PRODUCTION_BRANCH: ${{ inputs.production_branch }}
         run: |
@@ -138,7 +140,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER: wrangler@${{ inputs.wrangler_major }}
+          WRANGLER: wrangler@${{ inputs.wrangler_version }}
           PROJECT_NAME: ${{ inputs.project_name }}
           PRODUCTION_BRANCH: ${{ inputs.production_branch }}
         run: |
