@@ -59,3 +59,15 @@ short-ship-cost) still pin 7adaf9b — correct, not stale.
 
 **Next:** Owner items 2–5 from the 2026-12-16 entry still open (protect `v1`, pin
 wrangler, live-375 title/meta ruling, by-name secrets on next touch). Then self-CI.
+
+## 2026-12-20 19:51
+
+**What changed:** pages-deploy pins wrangler exactly: wrangler_version 4.176.0 replaces wrangler_major (PR #6, 4b552f1)
+
+**Why:** OPEN-ITEMS #54: a major-only pin let any new wrangler 4.x run with the deploy token.
+
+**State:** Merged; YAML parses; the version check accepts 4.176.0 and rejects '4' and package specs. No caller passes the old input. Not exercised by a real deploy yet: callers pin older SHAs.
+
+**Next:** When a caller next bumps its reusable-workflows SHA, watch that deploy.
+
+---
