@@ -46,3 +46,7 @@ README now shows by-name passing; inherit still works, so no caller breaks.
   (or any test that compares README to workflow); if present, run it and the caller's
   tests in the same PR.
 - **Do not:** open a SHA-only re-pin PR in a caller without checking for a doc generator.
+
+## 2026-12-20 — Pin wrangler to an exact version
+
+`wrangler_version` (default 4.176.0, latest on 2026-12-20) replaces `wrangler_major`, and must be an exact x.y.z. npx with a major alone ran whatever wrangler 4.x was newest on the day, inside the step that holds the deploy token. No caller passed `wrangler_major` (org code search, 2026-12-20), and callers pin this workflow by SHA, so nothing changes for them until they bump. OPEN-ITEMS #54.
