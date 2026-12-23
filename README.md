@@ -95,4 +95,4 @@ Pin by full commit SHA. The check script is inline in the workflow, so the
 pin covers it. `v1` stays on the `pages-deploy.yml` contract and is not moved.
 
 ---
-Built by [Lailara LLC](https://lailarallc.com): data and process hygiene for data operations, AI auditing and training, and business intelligence.
+Built by [Lailara LLC](https://lailarallc.com): data operations, data and process hygiene, and business intelligence.
